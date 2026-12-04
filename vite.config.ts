@@ -1,40 +1,55 @@
-import { defineConfig } from 'vite';
-import react from '@vitejs/plugin-react';
-import { VitePWA } from 'vite-plugin-pwa';
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig({
-  // This tells Vite: "All my files are inside the /property-app-updates/ folder"
-  base: '/', 
+  base: "/",
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'pwa-192x192.png', 'pwa-512x512.png'],
+      registerType: "autoUpdate",
+      includeAssets: [
+        "ozer-logo.png",
+        "ozer-icon-192.png",
+        "ozer-icon-512.png",
+        "vite.svg",
+        "bca-letterhead.jpg",
+        "fisk-logo.png",
+        "fisk-watermark.png",
+      ],
       manifest: {
-        name: 'Buwembo Property Management',
-        short_name: 'BuwemboMgmt',
-        description: 'Property Management System for Buwembo & Co. Advocates',
-        theme_color: '#1d4ed8',
+        name: "Property Management System",
+        short_name: "PropertyMgmt",
+        description: "Multi-tenant Property & Portfolio Management System",
+        theme_color: "#1d4ed8",
         icons: [
           {
-            src: 'pwa-192x192.png',
-            sizes: '192x192',
-            type: 'image/png',
-            purpose: 'any maskable'
+            src: "ozer-icon-192.png",
+            sizes: "192x192",
+            type: "image/png",
+            purpose: "any maskable",
           },
           {
-            src: 'pwa-512x512.png',
-            sizes: '512x512',
-            type: 'image/png',
-            purpose: 'any maskable'
-          }
-        ]
-      }
-    })
+            src: "ozer-icon-512.png",
+            sizes: "512x512",
+            type: "image/png",
+            purpose: "any maskable",
+          },
+        ],
+      },
+    }),
   ],
   build: {
-    // Ensure assets are placed correctly
-    outDir: 'dist',
-    assetsDir: 'assets',
-  }
+    outDir: "dist",
+    assetsDir: "assets",
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          "firebase-core": ["firebase/app", "firebase/auth", "firebase/analytics"],
+          "firebase-firestore": ["firebase/firestore"],
+          vendor: ["react", "react-dom", "react-router-dom", "lucide-react"],
+        },
+      },
+    },
+  },
 });

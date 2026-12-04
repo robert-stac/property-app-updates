@@ -1,0 +1,166 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    function userDocExists() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function currentUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isSuperAdmin() {
+      return userDocExists() && currentUserData().role == 'super_admin';
+    }
+
+    function currentOrgId() {
+      return ('orgId' in currentUserData() && currentUserData().orgId != null)
+        ? currentUserData().orgId
+        : 'fisk-buwembo';
+    }
+
+    function isOrgAdmin(orgId) {
+      return userDocExists()
+        && currentUserData().role == 'admin'
+        && currentOrgId() == orgId;
+    }
+
+    function isOrgMember(orgId) {
+      return isSuperAdmin() || (userDocExists() && currentOrgId() == orgId);
+    }
+
+    // One-time bootstrap marker for claiming initial platform Super Admin from founding org
+    match /platform/bootstrap {
+      allow read: if isSignedIn();
+      allow create: if (isSuperAdmin() || isOrgAdmin('fisk-buwembo'))
+        && !exists(/databases/$(database)/documents/platform/bootstrap);
+      allow update, delete: if false;
+    }
+
+    // Personnel directory
+    match /users/{userId} {
+      allow read: if isSuperAdmin()
+        || (isSignedIn() && (
+          request.auth.uid == userId
+          || (
+            request.auth.token.email != null
+            && resource.data.email != null
+            && resource.data.email.lower() == request.auth.token.email.lower()
+          )
+        ))
+        || (
+          userDocExists()
+          && currentUserData().role == 'admin'
+          && (
+            resource.data.orgId == currentOrgId()
+            || (currentOrgId() == 'fisk-buwembo' && !('orgId' in resource.data))
+          )
+        );
+
+      allow create: if isSuperAdmin()
+        || (
+          userDocExists()
+          && currentUserData().role == 'admin'
+          && request.resource.data.orgId == currentOrgId()
+          && request.resource.data.role in ['admin', 'user']
+        )
+        || (
+          // Allow verified email user to link legacy random-ID user doc to users/{uid}
+          isSignedIn()
+          && request.auth.uid == userId
+          && !exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          && request.resource.data.migratedFromDocId is string
+          && exists(/databases/$(database)/documents/users/$(request.resource.data.migratedFromDocId))
+          && get(/databases/$(database)/documents/users/$(request.resource.data.migratedFromDocId)).data.email.lower() == request.auth.token.email.lower()
+          && request.resource.data.role == get(/databases/$(database)/documents/users/$(request.resource.data.migratedFromDocId)).data.role
+          && (
+            (!('orgId' in get(/databases/$(database)/documents/users/$(request.resource.data.migratedFromDocId)).data) && request.resource.data.orgId == 'fisk-buwembo')
+            || request.resource.data.orgId == get(/databases/$(database)/documents/users/$(request.resource.data.migratedFromDocId)).data.orgId
+          )
+        );
+
+      allow update: if isSuperAdmin()
+        || (
+          isSignedIn()
+          && request.auth.uid == userId
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastActive'])
+        )
+        || (
+          // One-time claim of super_admin by founding admin before bootstrap exists
+          isOrgAdmin('fisk-buwembo')
+          && request.auth.uid == userId
+          && !exists(/databases/$(database)/documents/platform/bootstrap)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'lastActive'])
+          && request.resource.data.role == 'super_admin'
+        )
+        || (
+          userDocExists()
+          && currentUserData().role == 'admin'
+          && (
+            resource.data.orgId == currentOrgId()
+            || (currentOrgId() == 'fisk-buwembo' && !('orgId' in resource.data))
+          )
+          && request.resource.data.role in ['admin', 'user']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'lastActive'])
+        );
+
+      allow delete: if isSuperAdmin()
+        || (
+          userDocExists()
+          && currentUserData().role == 'admin'
+          && request.auth.uid != userId
+          && (
+            resource.data.orgId == currentOrgId()
+            || (currentOrgId() == 'fisk-buwembo' && !('orgId' in resource.data))
+          )
+        );
+    }
+
+    // Organizations metadata + isolated per-organization data subcollections
+    match /organizations/{orgId} {
+      allow read: if isOrgMember(orgId);
+      allow create: if isSuperAdmin() || (orgId == 'fisk-buwembo' && isOrgAdmin('fisk-buwembo'));
+      allow delete: if isSuperAdmin();
+      allow update: if isSuperAdmin()
+        || (
+          isOrgAdmin(orgId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'name',
+            'managementCompany',
+            'addressLines',
+            'contactLine',
+            'emailLine',
+            'logoDataUrl',
+            'primaryColor',
+            'currency',
+            'updatedAt'
+          ])
+        );
+
+      match /{colName}/{docId} {
+        allow read, write: if colName in ['properties', 'tenants', 'repairs', 'vacatedTenants']
+          && isOrgMember(orgId);
+      }
+    }
+
+    // Legacy root collections reserved exclusively for the founding Fisk / Buwembo workspace
+    match /properties/{docId} {
+      allow read, write: if isOrgMember('fisk-buwembo');
+    }
+    match /tenants/{docId} {
+      allow read, write: if isOrgMember('fisk-buwembo');
+    }
+    match /repairs/{docId} {
+      allow read, write: if isOrgMember('fisk-buwembo');
+    }
+    match /vacatedTenants/{docId} {
+      allow read, write: if isOrgMember('fisk-buwembo');
+    }
+  }
+}

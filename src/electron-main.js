@@ -1,21 +1,25 @@
-const { app, BrowserWindow } = require('electron');
-const path = require('path');
+import { app, BrowserWindow } from "electron";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 function createWindow() {
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
-    title: "Buwembo & Co. Management",
-    // This allows the app to remember its size and state
+    title: "Property Management System",
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
-    }
+    },
   });
 
-  // Load the live URL. 
-  // The PWA Service Worker will handle the offline storage automatically.
-  win.loadURL('https://your-app-name.netlify.app');
+  if (process.env.ELECTRON_START_URL) {
+    win.loadURL(process.env.ELECTRON_START_URL);
+  } else {
+    win.loadFile(path.join(__dirname, "..", "dist", "index.html"));
+  }
 
   win.setMenuBarVisibility(false);
 }

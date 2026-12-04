@@ -1,8 +1,0 @@
-#root {
-  width: 100%;
-  margin: 0;
-  padding: 1.5rem; /* Standard padding for laptop screens */
-  box-sizing: border-box;
-}
-
-/* Remove text-align: center so the dashboard stays left-aligned */

@@ -1,6 +1,6 @@
-import React, { useEffect } from 'react';
-import { useRegisterSW } from 'virtual:pwa-register/react';
-import { RefreshCcw, Sparkles } from 'lucide-react';
+import React from "react";
+import { useRegisterSW } from "virtual:pwa-register/react";
+import { RefreshCcw, Sparkles } from "lucide-react";
 
 const UpdateHandler: React.FC = () => {
   const {
@@ -14,7 +14,6 @@ const UpdateHandler: React.FC = () => {
     setNeedRefresh(false);
   };
 
-  // If there's a new version, this banner pops up in the sidebar
   if (!needRefresh && !offlineReady) return null;
 
   return (
@@ -26,10 +25,10 @@ const UpdateHandler: React.FC = () => {
             {needRefresh ? "System Update Ready" : "Ready for Offline"}
           </span>
         </div>
-        
+
         <p className="text-[11px] text-blue-100 font-medium leading-relaxed">
-          {needRefresh 
-            ? "A new version of the Management System is available with latest changes." 
+          {needRefresh
+            ? "A new version of the Management System is available with latest changes."
             : "The system is now cached and fully available for offline use."}
         </p>
 

@@ -1,63 +1,99 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect } from "react";
 
 interface CurrencyContextType {
-  exchangeRate: number; // renamed to match your Tenants.tsx usage
+  exchangeRate: number;
   currency: "UGX" | "USD";
   loading: boolean;
   toggleCurrency: () => void;
-  formatUgx: (amount: number) => string;
+  formatUgx: (ugxAmount: number) => string;
+  formatAltCurrency: (ugxAmount: number) => string;
 }
+
+const DEFAULT_EXCHANGE_RATE = 3700;
 
 const CurrencyContext = createContext<CurrencyContextType | undefined>(undefined);
 
 export const CurrencyProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [exchangeRate, setExchangeRate] = useState<number>(3700); 
+  const [exchangeRate, setExchangeRate] = useState<number>(DEFAULT_EXCHANGE_RATE);
   const [currency, setCurrency] = useState<"UGX" | "USD">("UGX");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let isMounted = true;
+    const controller = new AbortController();
+
     const fetchRate = async () => {
       try {
-        const res = await fetch('https://open.er-api.com/v6/latest/USD');
+        const res = await fetch("https://open.er-api.com/v6/latest/USD", {
+          signal: controller.signal,
+        });
         const data = await res.json();
-        if (data.rates && data.rates.UGX) {
-          setExchangeRate(data.rates.UGX);
+        if (isMounted && data?.rates?.UGX && Number(data.rates.UGX) > 0) {
+          setExchangeRate(Number(data.rates.UGX));
         }
       } catch (error) {
-        console.error("Failed to fetch exchange rate, using fallback.", error);
+        if ((error as { name?: string })?.name !== "AbortError") {
+          console.error("Failed to fetch exchange rate, using fallback.", error);
+        }
       } finally {
-        setLoading(false);
+        if (isMounted) setLoading(false);
       }
     };
+
     fetchRate();
+    return () => {
+      isMounted = false;
+      controller.abort();
+    };
   }, []);
 
   const toggleCurrency = () => {
-    setCurrency(prev => prev === "UGX" ? "USD" : "UGX");
+    setCurrency((prev) => (prev === "UGX" ? "USD" : "UGX"));
   };
 
-  // This is the fix! We force "UGX" or "$" labels manually.
-  const formatUgx = (amount: number) => {
+  const safeRate = exchangeRate > 0 ? exchangeRate : DEFAULT_EXCHANGE_RATE;
+
+  /**
+   * Formats a UGX base amount in the currently active display currency (UGX or USD).
+   */
+  const formatUgx = (ugxAmount: number): string => {
+    const safeAmount = Number.isFinite(ugxAmount) ? ugxAmount : 0;
     if (currency === "UGX") {
-      // Manual string prefixing removes the "Ush" browser default
-      return `UGX ${Math.floor(amount).toLocaleString()}`;
-    } else {
-      return new Intl.NumberFormat('en-US', { 
-        style: 'currency', 
-        currency: 'USD',
-        minimumFractionDigits: 2 
-      }).format(amount);
+      return `UGX ${Math.round(safeAmount).toLocaleString()}`;
     }
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: "USD",
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(safeAmount / safeRate);
+  };
+
+  /**
+   * Formats a UGX base amount in the secondary currency opposite the active display currency.
+   */
+  const formatAltCurrency = (ugxAmount: number): string => {
+    const safeAmount = Number.isFinite(ugxAmount) ? ugxAmount : 0;
+    if (currency === "UGX") {
+      return `USD $${(safeAmount / safeRate).toLocaleString(undefined, {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })}`;
+    }
+    return `UGX ${Math.round(safeAmount).toLocaleString()}`;
   };
 
   return (
-    <CurrencyContext.Provider value={{ 
-      exchangeRate, 
-      currency, 
-      loading, 
-      toggleCurrency, 
-      formatUgx 
-    }}>
+    <CurrencyContext.Provider
+      value={{
+        exchangeRate: safeRate,
+        currency,
+        loading,
+        toggleCurrency,
+        formatUgx,
+        formatAltCurrency,
+      }}
+    >
       {children}
     </CurrencyContext.Provider>
   );

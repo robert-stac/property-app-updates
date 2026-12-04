@@ -1,13 +1,19 @@
 @import "tailwindcss";
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&display=swap');
+
+@theme {
+  --font-sans: 'DM Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-serif: 'Cormorant Garamond', Georgia, serif;
+}
 
 :root {
-  font-family: 'Inter', system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
+  font-family: 'DM Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  line-height: 1.45;
   font-weight: 400;
   color-scheme: light;
   color: #111827;
-  background-color: #f3f4f6; /* Light gray background */
+  background-color: #f3f4f6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 /* Reset body to allow full-screen dashboard */
@@ -31,4 +37,20 @@ aside {
 }
 aside::-webkit-scrollbar {
   display: none;
+}
+
+.font-goudy {
+  font-family: 'Goudy Old Style', 'GoudyOldStyle', 'Sorts Mill Goudy', Georgia,
+    'Times New Roman', serif;
+}
+
+@media print {
+  @page {
+    margin: 12mm;
+  }
+  body {
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
 }

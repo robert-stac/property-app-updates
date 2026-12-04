@@ -3,12 +3,15 @@
   "version": "3.1.0",
   "type": "module",
   "private": true,
-  "main": "electron-main.js",
+  "main": "src/electron-main.js",
   "homepage": "https://robert-stac.github.io/property-app-updates/",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.app.json --noEmit",
+    "lint": "eslint src",
+    "test": "node --test tests/*.test.ts",
     "tauri": "tauri",
     "predeploy": "npm run build",
     "deploy": "gh-pages -d dist"
@@ -29,25 +32,24 @@
           ]
         }
       ],
-      "icon": "public/icon.ico"
+      "icon": "src-tauri/icons/icon.ico"
     },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
-      "installerIcon": "public/icon.ico",
-      "uninstallerIcon": "public/icon.ico"
+      "installerIcon": "src-tauri/icons/icon.ico",
+      "uninstallerIcon": "src-tauri/icons/icon.ico"
     },
     "files": [
-      "build/**/*",
-      "electron-main.js",
-      "preload.js",
+      "dist/**/*",
+      "src/electron-main.js",
       "package.json"
     ],
     "extends": null
   },
   "dependencies": {
-    "firebase": "^12.9.0",
+    "firebase": "^12.19.0",
     "lucide-react": "^0.563.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
