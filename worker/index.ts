@@ -1,3 +1,5 @@
+import { connect } from "cloudflare:sockets";
+
 export interface Env {
   ASSETS: { fetch: (request: Request) => Promise<Response> };
   FIREBASE_PROJECT_ID?: string;
@@ -6,6 +8,8 @@ export interface Env {
   JPESA_API_URL?: string;
   JPESA_VERIFY_STATUS_ENDPOINT?: string;
   JPESA_USD_TO_UGX_RATE?: string;
+  FIXIE_URL?: string;
+  JPESA_PROXY_URL?: string;
 }
 
 const DEFAULT_PROJECT_ID = "buwembo-property-app";
@@ -193,10 +197,22 @@ async function getGoogleAccessToken(serviceAccountJson: string): Promise<string>
     return cachedSaToken.token;
   }
 
-  const sa = JSON.parse(serviceAccountJson) as {
-    client_email: string;
-    private_key: string;
-  };
+  let sa: { client_email?: string; private_key?: string };
+  try {
+    sa = JSON.parse(serviceAccountJson) as {
+      client_email?: string;
+      private_key?: string;
+    };
+  } catch {
+    throw new Error(
+      "Invalid FIREBASE_SERVICE_ACCOUNT_JSON secret: paste the full JSON contents of your Firebase service account key file (starting with '{'), not the filename or email."
+    );
+  }
+  if (!sa.client_email || !sa.private_key) {
+    throw new Error(
+      "Invalid FIREBASE_SERVICE_ACCOUNT_JSON secret: missing client_email or private_key."
+    );
+  }
   const iat = Math.floor(now / 1000);
   const exp = iat + 3600;
 
@@ -551,6 +567,8 @@ function isJpesaErrorMessage(status: string, message: string): boolean {
     s === "error" ||
     s === "failed" ||
     s === "fail" ||
+    m.includes("e000115") ||
+    m.includes("not permitted") ||
     m.includes("invalid key") ||
     m.includes("insufficient") ||
     m.includes("not allowed") ||
@@ -582,7 +600,156 @@ function classifyJpesaTerminalStatus(
   return "pending";
 }
 
-async function postJpesaXml(apiUrl: string, xmlPayload: string): Promise<string> {
+function decodeChunkedBody(raw: string): string {
+  let out = "";
+  let pos = 0;
+  while (pos < raw.length) {
+    const lineEnd = raw.indexOf("\r\n", pos);
+    if (lineEnd === -1) break;
+    const sizeHex = raw.slice(pos, lineEnd).split(";")[0].trim();
+    const size = parseInt(sizeHex, 16);
+    if (!Number.isFinite(size) || size <= 0) break;
+    const start = lineEnd + 2;
+    out += raw.slice(start, start + size);
+    pos = start + size + 2;
+  }
+  return out || raw;
+}
+
+async function readUntilHeaderEnd(
+  reader: ReadableStreamDefaultReader<Uint8Array>
+): Promise<{ headerText: string; remainder: Uint8Array }> {
+  const decoder = new TextDecoder();
+  const chunks: Uint8Array[] = [];
+  let totalLen = 0;
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (value && value.length > 0) {
+      chunks.push(value);
+      totalLen += value.length;
+      const merged = new Uint8Array(totalLen);
+      let offset = 0;
+      for (const c of chunks) {
+        merged.set(c, offset);
+        offset += c.length;
+      }
+      const text = decoder.decode(merged);
+      const idx = text.indexOf("\r\n\r\n");
+      if (idx !== -1) {
+        const headerBytesLen = new TextEncoder().encode(text.slice(0, idx + 4)).length;
+        return {
+          headerText: text.slice(0, idx),
+          remainder: merged.slice(headerBytesLen),
+        };
+      }
+    }
+    if (done) {
+      throw new Error("Proxy closed connection before completing HTTP headers.");
+    }
+  }
+}
+
+async function postJpesaXmlViaProxy(
+  apiUrl: string,
+  xmlPayload: string,
+  rawProxyUrl: string
+): Promise<string> {
+  const proxy = new URL(rawProxyUrl);
+  const target = new URL(apiUrl);
+  const proxyPort = Number(proxy.port || (proxy.protocol === "https:" ? 443 : 80));
+  const targetPort = Number(target.port || (target.protocol === "https:" ? 443 : 80));
+  const targetHostPort = `${target.hostname}:${targetPort}`;
+
+  const socket = connect(
+    { hostname: proxy.hostname, port: proxyPort },
+    { secureTransport: target.protocol === "https:" ? "starttls" : "off", allowHalfOpen: false }
+  );
+
+  const writer = socket.writable.getWriter();
+  const reader = socket.readable.getReader();
+
+  const authHeaders: string[] = [];
+  if (proxy.username || proxy.password) {
+    const creds = `${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`;
+    authHeaders.push(`Proxy-Authorization: Basic ${btoa(creds)}`);
+  }
+
+  const connectReq = [
+    `CONNECT ${targetHostPort} HTTP/1.1`,
+    `Host: ${targetHostPort}`,
+    ...authHeaders,
+    "Proxy-Connection: keep-alive",
+    "",
+    "",
+  ].join("\r\n");
+
+  await writer.write(new TextEncoder().encode(connectReq));
+  const connectResp = await readUntilHeaderEnd(reader);
+  const statusLine = connectResp.headerText.split("\r\n")[0] || "";
+  if (!statusLine.includes("200")) {
+    await socket.close().catch(() => undefined);
+    throw new Error(`Static proxy CONNECT failed: ${statusLine}`);
+  }
+
+  reader.releaseLock();
+  writer.releaseLock();
+
+  const activeSocket = target.protocol === "https:" ? socket.startTls() : socket;
+  const tlsWriter = activeSocket.writable.getWriter();
+  const tlsReader = activeSocket.readable.getReader();
+
+  const bodyBytes = new TextEncoder().encode(xmlPayload);
+  const pathWithQuery = `${target.pathname || "/"}${target.search || ""}`;
+  const httpPost = [
+    `POST ${pathWithQuery} HTTP/1.1`,
+    `Host: ${target.host}`,
+    "Content-Type: text/xml; charset=utf-8",
+    `Content-Length: ${bodyBytes.length}`,
+    "Connection: close",
+    "",
+    "",
+  ].join("\r\n");
+
+  await tlsWriter.write(new TextEncoder().encode(httpPost));
+  await tlsWriter.write(bodyBytes);
+  await tlsWriter.close().catch(() => undefined);
+
+  const allChunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { value, done } = await tlsReader.read();
+    if (value && value.length > 0) {
+      allChunks.push(value);
+      total += value.length;
+    }
+    if (done) break;
+  }
+  await activeSocket.close().catch(() => undefined);
+
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const c of allChunks) {
+    merged.set(c, offset);
+    offset += c.length;
+  }
+  const fullText = new TextDecoder().decode(merged);
+  const splitIdx = fullText.indexOf("\r\n\r\n");
+  if (splitIdx === -1) return fullText;
+
+  const respHeaders = fullText.slice(0, splitIdx).toLowerCase();
+  const respBody = fullText.slice(splitIdx + 4);
+  if (respHeaders.includes("transfer-encoding: chunked")) {
+    return decodeChunkedBody(respBody);
+  }
+  return respBody;
+}
+
+async function postJpesaXml(apiUrl: string, xmlPayload: string, env?: Env): Promise<string> {
+  const proxyUrl = env?.FIXIE_URL?.trim() || env?.JPESA_PROXY_URL?.trim() || "";
+  if (proxyUrl) {
+    return await postJpesaXmlViaProxy(apiUrl, xmlPayload, proxyUrl);
+  }
   const res = await fetch(apiUrl, {
     method: "POST",
     headers: { "Content-Type": "text/xml; charset=utf-8" },
@@ -772,7 +939,7 @@ async function handleInitiate(request: Request, env: Env): Promise<Response> {
     callbackUrl,
   });
 
-  const rawResponse = await postJpesaXml(jpesaApiUrl, xmlPayload);
+  const rawResponse = await postJpesaXml(jpesaApiUrl, xmlPayload, env);
   const parsed = parseJpesaPayload(rawResponse);
 
   if (isJpesaErrorMessage(parsed.status, parsed.message)) {
@@ -851,7 +1018,7 @@ async function handleWebhook(request: Request, env: Env): Promise<Response> {
       tid: finalTid || undefined,
       tx: String(paymentDoc.data.merchantTx || ""),
     });
-    const verifyRaw = await postJpesaXml(env.JPESA_API_URL?.trim() || DEFAULT_JPESA_URL, statusXml);
+    const verifyRaw = await postJpesaXml(env.JPESA_API_URL?.trim() || DEFAULT_JPESA_URL, statusXml, env);
     const verified = parseJpesaPayload(verifyRaw);
     terminal = classifyJpesaTerminalStatus(verified.status, verified.message);
     if (verified.tid) finalTid = verified.tid;
@@ -924,7 +1091,7 @@ async function handleCheckStatus(request: Request, env: Env): Promise<Response> 
       tid: String(paymentDoc.data.providerTid || "") || undefined,
       tx: String(paymentDoc.data.merchantTx || ""),
     });
-    const raw = await postJpesaXml(env.JPESA_API_URL?.trim() || DEFAULT_JPESA_URL, statusXml);
+    const raw = await postJpesaXml(env.JPESA_API_URL?.trim() || DEFAULT_JPESA_URL, statusXml, env);
     const parsed = parseJpesaPayload(raw);
     const terminal = classifyJpesaTerminalStatus(parsed.status, parsed.message);
 
