@@ -58,7 +58,7 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 
   const renderSidebarBody = (onNavigate?: () => void) => (
     <>
-      <div className="p-4 pb-3 mb-1">
+      <div className="p-3.5 pb-2.5 mb-0.5">
         <div className="flex items-start justify-between gap-2">
           <h1
             className="font-bold uppercase leading-tight text-white truncate"
@@ -101,7 +101,7 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
             </button>
           )}
         </div>
-        <div className="mt-3 pt-2 border-t border-blue-800/50 flex flex-col gap-2">
+        <div className="mt-2.5 pt-2 border-t border-blue-800/50 flex flex-col gap-1.5">
           <p className="text-[10px] text-blue-200/60 font-bold uppercase tracking-[0.2em]">
             Property Management
           </p>
@@ -141,14 +141,14 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
               key={item.path}
               to={item.path}
               onClick={onNavigate}
-              className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl transition-all text-sm font-semibold ${
+              className={`flex items-center gap-2.5 px-3 py-2 rounded-xl transition-all text-[13px] font-semibold ${
                 isActive
                   ? "bg-blue-600 text-white shadow-lg"
                   : "text-white hover:bg-white/10 hover:text-white"
               }`}
             >
               <Icon
-                size={18}
+                size={17}
                 className={isActive ? "text-white" : "text-blue-300"}
               />
               {item.label}
@@ -161,14 +161,14 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
             <Link
               to="/users"
               onClick={onNavigate}
-              className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl transition-all text-sm font-semibold ${
+              className={`flex items-center gap-2.5 px-3 py-2 rounded-xl transition-all text-[13px] font-semibold ${
                 location.pathname === "/users"
                   ? "bg-purple-600 text-white shadow-lg"
                   : "text-purple-200 hover:bg-purple-500/10"
               }`}
             >
               <ShieldCheck
-                size={18}
+                size={17}
                 className={
                   location.pathname === "/users" ? "text-white" : "text-purple-400"
                 }
@@ -179,14 +179,14 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
             <Link
               to="/billing"
               onClick={onNavigate}
-              className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl transition-all text-sm font-semibold ${
+              className={`flex items-center gap-2.5 px-3 py-2 rounded-xl transition-all text-[13px] font-semibold ${
                 location.pathname === "/billing"
                   ? "bg-emerald-600 text-white shadow-lg"
                   : "text-emerald-200 hover:bg-emerald-500/10"
               }`}
             >
               <CreditCard
-                size={18}
+                size={17}
                 className={
                   location.pathname === "/billing" ? "text-white" : "text-emerald-400"
                 }
@@ -200,14 +200,14 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
           <Link
             to="/super-admin"
             onClick={onNavigate}
-            className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl transition-all text-sm font-semibold ${
+            className={`flex items-center gap-2.5 px-3 py-2 rounded-xl transition-all text-[13px] font-semibold ${
               location.pathname === "/super-admin"
                 ? "bg-amber-500 text-slate-950 shadow-lg"
                 : "text-amber-200 hover:bg-amber-500/10"
             }`}
           >
             <Layers
-              size={18}
+              size={17}
               className={
                 location.pathname === "/super-admin" ? "text-slate-950" : "text-amber-400"
               }
@@ -216,27 +216,27 @@ const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
           </Link>
         )}
 
-        <div className="pt-3 mt-3 border-t border-blue-800/30">
+        <div className="pt-2 mt-2 border-t border-blue-800/30">
           <InstallButton />
         </div>
       </nav>
 
-      <div className="p-3.5 border-t border-blue-800/50 space-y-2">
+      <div className="p-3 border-t border-blue-800/50 space-y-1.5">
         <button
           type="button"
           onClick={toggleCurrency}
-          className="flex items-center justify-center gap-2 w-full bg-white/10 hover:bg-white/15 text-blue-100 py-2 rounded-xl text-xs font-bold transition uppercase tracking-widest"
+          className="flex items-center justify-center gap-2 w-full bg-white/10 hover:bg-white/15 text-blue-100 py-1.5 rounded-xl text-[11px] font-bold transition uppercase tracking-widest"
         >
-          <ArrowRightLeft size={14} />
+          <ArrowRightLeft size={13} />
           Display: {currency}
         </button>
 
         <button
           type="button"
           onClick={handleSignOut}
-          className="flex items-center justify-center gap-2 w-full bg-white/5 hover:bg-red-500/20 text-red-400 py-2.5 rounded-xl text-xs font-bold transition border border-red-500/30 uppercase tracking-widest"
+          className="flex items-center justify-center gap-2 w-full bg-white/5 hover:bg-red-500/20 text-red-400 py-2 rounded-xl text-[11px] font-bold transition border border-red-500/30 uppercase tracking-widest"
         >
-          <LogOut size={15} />
+          <LogOut size={14} />
           Sign Out
         </button>
 
