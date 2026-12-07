@@ -1,5 +1,6 @@
 {
   "name": "property-manager",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-12-07",
   "observability": {
     "enabled": true,
@@ -9,6 +10,7 @@
   },
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
     "not_found_handling": "single-page-application"
   }
 }

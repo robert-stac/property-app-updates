@@ -14,6 +14,7 @@ import Repairs from "./pages/Repairs";
 import Login from "./pages/Login";
 import UserManagement from "./pages/UserManagement";
 import SuperAdmin from "./pages/SuperAdmin";
+import BillingSubscription from "./pages/BillingSubscription";
 import SubscriptionLockScreen from "./components/SubscriptionLockScreen";
 
 import { CurrencyProvider } from "./context/CurrencyContext";
@@ -57,6 +58,7 @@ const AppContent: React.FC = () => {
           <Route path="/vacated" element={<VacatedTenants />} />
           <Route path="/settings" element={<SystemManager />} />
           <Route path="/users" element={<UserManagement />} />
+          <Route path="/billing" element={<BillingSubscription />} />
           <Route path="/super-admin" element={<SuperAdmin />} />
 
           <Route path="*" element={<Navigate to="/" replace />} />

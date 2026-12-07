@@ -3,23 +3,26 @@ import { useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
   ArrowRightLeft,
+  Banknote,
   Building2,
   Calendar,
   Check,
   CheckCircle2,
   Copy,
+  CreditCard,
   Eye,
   EyeOff,
   Mail,
   PauseCircle,
   PlayCircle,
   Plus,
+  RefreshCw,
   Search,
   Settings2,
   ShieldCheck,
   X,
 } from "lucide-react";
-import { doc, getDoc, setDoc } from "firebase/firestore";
+import { addDoc, collection, doc, getDoc, getDocs, setDoc } from "firebase/firestore";
 import { useAuth } from "../context/AuthContext";
 import { useData } from "../context/DataContext";
 import { db } from "../firebase";
@@ -36,6 +39,16 @@ import {
   type TenantHandoverCard,
 } from "../utils/tenant";
 import { updateOrganizationFields } from "../utils/tenantDb";
+import {
+  computeStackedExpiryIso,
+  DEFAULT_SUBSCRIPTION_PLANS,
+  formatBillingMoney,
+  type PaymentProvider,
+  type SubscriptionPaymentRecord,
+  type SubscriptionPlanRecord,
+} from "../utils/billing";
+
+type SuperAdminTab = "workspaces" | "ledger" | "plans";
 
 const SuperAdmin: React.FC = () => {
   const navigate = useNavigate();
@@ -67,9 +80,26 @@ const SuperAdmin: React.FC = () => {
     status: "active" as SubscriptionStatus,
     expiresDate: "",
     gracePeriodDays: 3,
+    monthlyFeeOverride: "",
     isActive: true,
     notes: "",
   });
+
+  const [activeTab, setActiveTab] = useState<SuperAdminTab>("workspaces");
+  const [payments, setPayments] = useState<SubscriptionPaymentRecord[]>([]);
+  const [loadingPayments, setLoadingPayments] = useState(false);
+  const [plans, setPlans] = useState<SubscriptionPlanRecord[]>(DEFAULT_SUBSCRIPTION_PLANS);
+  const [savingPlans, setSavingPlans] = useState(false);
+
+  const [cashOrg, setCashOrg] = useState<OrganizationRecord | null>(null);
+  const [cashForm, setCashForm] = useState({
+    provider: "cash" as PaymentProvider,
+    amount: "150000",
+    currency: "UGX" as "UGX" | "USD",
+    durationDays: 30,
+    note: "",
+  });
+  const [savingCash, setSavingCash] = useState(false);
 
   const isSuperAdmin = currentUser?.role === "super_admin";
 
@@ -90,6 +120,44 @@ const SuperAdmin: React.FC = () => {
       })
       .catch(() => undefined);
   }, [isSuperAdmin, currentUser]);
+
+  const loadBillingAdminData = async () => {
+    if (!isSuperAdmin) return;
+    setLoadingPayments(true);
+    try {
+      const [paySnap, planSnap] = await Promise.all([
+        getDocs(collection(db, "subscriptionPayments")),
+        getDocs(collection(db, "subscriptionPlans")),
+      ]);
+      const loadedPayments = paySnap.docs
+        .map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<SubscriptionPaymentRecord, "id">),
+        }))
+        .sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
+      setPayments(loadedPayments);
+
+      if (!planSnap.empty) {
+        const loadedPlans = planSnap.docs
+          .map((d) => ({
+            code: d.id,
+            ...(d.data() as Omit<SubscriptionPlanRecord, "code">),
+          }))
+          .sort((a, b) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99));
+        setPlans(loadedPlans);
+      }
+    } catch (err) {
+      console.error("[SuperAdmin] Failed to load billing data:", err);
+    } finally {
+      setLoadingPayments(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isSuperAdmin) {
+      loadBillingAdminData();
+    }
+  }, [isSuperAdmin]);
 
   const metrics = useMemo(() => {
     let activeCount = 0;
@@ -224,6 +292,10 @@ const SuperAdmin: React.FC = () => {
       status: org.subscriptionStatus,
       expiresDate: (org.subscriptionExpiresAt || "").slice(0, 10),
       gracePeriodDays: org.gracePeriodDays ?? 3,
+      monthlyFeeOverride:
+        typeof org.monthlyFeeOverride === "number" && org.monthlyFeeOverride > 0
+          ? String(org.monthlyFeeOverride)
+          : "",
       isActive: org.isActive,
       notes: org.notes || "",
     });
@@ -235,6 +307,7 @@ const SuperAdmin: React.FC = () => {
     const expiresIso = editForm.expiresDate
       ? new Date(`${editForm.expiresDate}T23:59:59.000Z`).toISOString()
       : editOrg.subscriptionExpiresAt;
+    const parsedOverride = Number(editForm.monthlyFeeOverride);
 
     try {
       await updateOrganizationFields(db, editOrg.id, {
@@ -243,12 +316,116 @@ const SuperAdmin: React.FC = () => {
         subscriptionStatus: editForm.status,
         subscriptionExpiresAt: expiresIso,
         gracePeriodDays: Math.max(0, Number(editForm.gracePeriodDays) || 0),
+        monthlyFeeOverride:
+          Number.isFinite(parsedOverride) && parsedOverride > 0 ? parsedOverride : null,
         isActive: editForm.isActive,
         notes: editForm.notes.trim(),
       });
       setEditOrg(null);
     } catch (err) {
       alert("Failed to update organization: " + err);
+    }
+  };
+
+  const openCashModal = (org: OrganizationRecord) => {
+    const defaultPlan = plans.find((p) => p.code === "monthly") || DEFAULT_SUBSCRIPTION_PLANS[0];
+    const defaultAmount =
+      typeof org.monthlyFeeOverride === "number" && org.monthlyFeeOverride > 0
+        ? org.monthlyFeeOverride
+        : defaultPlan.amount;
+    setCashOrg(org);
+    setCashForm({
+      provider: "cash",
+      amount: String(defaultAmount),
+      currency: org.currency || "UGX",
+      durationDays: defaultPlan.durationDays,
+      note: "",
+    });
+  };
+
+  const handleRecordCashRenewal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cashOrg || !currentUser) return;
+    setSavingCash(true);
+    try {
+      const nowIso = new Date().toISOString();
+      const durationDays = Math.max(1, Math.round(Number(cashForm.durationDays) || 30));
+      const amount = Math.max(0, Number(cashForm.amount) || 0);
+      const prefix =
+        cashForm.provider === "bank_transfer"
+          ? "BANK"
+          : cashForm.provider === "manual"
+            ? "MAN"
+            : "CASH";
+      const merchantTx = `${prefix}-${Date.now().toString().slice(-6)}`;
+      const nextExpiry = computeStackedExpiryIso(cashOrg.subscriptionExpiresAt, durationDays);
+      const mappedPlan: SubscriptionPlan =
+        durationDays >= 360 ? "annual" : durationDays >= 85 ? "quarterly" : "monthly";
+
+      await addDoc(collection(db, "subscriptionPayments"), {
+        orgId: cashOrg.id,
+        orgName: cashOrg.name,
+        initiatedByUid: currentUser.uid,
+        initiatedByName: currentUser.username,
+        initiatedByEmail: currentUser.email,
+        planCode: mappedPlan,
+        planName: `${durationDays}-Day Offline Renewal`,
+        durationDays,
+        amount,
+        currency: cashForm.currency,
+        provider: cashForm.provider,
+        payerMobile: null,
+        merchantTx,
+        providerTid: null,
+        status: "completed",
+        statusMessage: cashForm.note.trim() || `Recorded by ${currentUser.username} (${cashForm.provider})`,
+        appliedAt: nowIso,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      });
+
+      await updateOrganizationFields(db, cashOrg.id, {
+        subscriptionPlan: mappedPlan,
+        subscriptionStatus: "active",
+        isActive: true,
+        subscriptionExpiresAt: nextExpiry,
+        subscriptionLastRenewedAt: nowIso,
+        notes: cashForm.note.trim() || cashOrg.notes || "",
+      });
+
+      setCashOrg(null);
+      await loadBillingAdminData();
+    } catch (err) {
+      alert("Failed to record cash renewal: " + err);
+    } finally {
+      setSavingCash(false);
+    }
+  };
+
+  const handleSavePlans = async () => {
+    setSavingPlans(true);
+    try {
+      const nowIso = new Date().toISOString();
+      await Promise.all(
+        plans.map((p, idx) =>
+          setDoc(doc(db, "subscriptionPlans", p.code), {
+            code: p.code,
+            name: p.name.trim() || p.code,
+            mappedPlan: p.mappedPlan,
+            durationDays: Math.max(1, Math.round(Number(p.durationDays) || 30)),
+            amount: Math.max(0, Number(p.amount) || 0),
+            currency: p.currency,
+            isActive: p.isActive,
+            sortOrder: idx + 1,
+            updatedAt: nowIso,
+          })
+        )
+      );
+      await loadBillingAdminData();
+    } catch (err) {
+      alert("Failed to save subscription plans: " + err);
+    } finally {
+      setSavingPlans(false);
     }
   };
 
@@ -321,6 +498,36 @@ const SuperAdmin: React.FC = () => {
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2 bg-white p-1.5 rounded-xl border border-gray-200 shadow-sm w-fit">
+        {(
+          [
+            { id: "workspaces", label: "Workspaces", icon: Building2 },
+            { id: "ledger", label: "Payments Ledger", icon: CreditCard },
+            { id: "plans", label: "Plans & Pricing", icon: Banknote },
+          ] as const
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`px-3.5 py-2 rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors ${
+                active
+                  ? "bg-[#132333] text-white shadow-sm"
+                  : "text-gray-600 hover:bg-gray-100"
+              }`}
+            >
+              <Icon size={14} />
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {activeTab === "workspaces" && (
+        <>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
         <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm">
           <p className="text-[11px] font-bold uppercase text-gray-400">Organizations</p>
@@ -467,6 +674,11 @@ const SuperAdmin: React.FC = () => {
                           ariaLabel={`More controls for ${org.name}`}
                           items={[
                             {
+                              label: "Record Cash / Offline Renewal",
+                              icon: <Banknote size={14} />,
+                              onClick: () => openCashModal(org),
+                            },
+                            {
                               label: "Extend +30 Days",
                               icon: <ShieldCheck size={14} />,
                               onClick: () => quickExtend(org, "monthly"),
@@ -499,6 +711,229 @@ const SuperAdmin: React.FC = () => {
           </table>
         </div>
       </div>
+        </>
+      )}
+
+      {activeTab === "ledger" && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm">
+              <p className="text-[11px] font-bold uppercase text-gray-400">
+                Collected Revenue (UGX)
+              </p>
+              <p className="text-xl font-extrabold text-emerald-700 mt-1">
+                {formatBillingMoney(
+                  payments
+                    .filter((p) => p.status === "completed" && p.currency === "UGX")
+                    .reduce((sum, p) => sum + Number(p.amount || 0), 0),
+                  "UGX"
+                )}
+              </p>
+            </div>
+            <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm">
+              <p className="text-[11px] font-bold uppercase text-gray-400">
+                Collected Revenue (USD)
+              </p>
+              <p className="text-xl font-extrabold text-blue-700 mt-1">
+                {formatBillingMoney(
+                  payments
+                    .filter((p) => p.status === "completed" && p.currency === "USD")
+                    .reduce((sum, p) => sum + Number(p.amount || 0), 0),
+                  "USD"
+                )}
+              </p>
+            </div>
+            <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm flex items-center justify-between">
+              <div>
+                <p className="text-[11px] font-bold uppercase text-gray-400">Transactions</p>
+                <p className="text-xl font-extrabold text-gray-900 mt-1">{payments.length}</p>
+              </div>
+              <button
+                type="button"
+                onClick={loadBillingAdminData}
+                className="px-3 py-2 rounded-lg border border-gray-200 hover:bg-gray-50 text-xs font-semibold text-gray-700 inline-flex items-center gap-1.5"
+              >
+                <RefreshCw size={13} className={loadingPayments ? "animate-spin" : ""} />
+                Refresh
+              </button>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-gray-50 border-b border-gray-100 text-[10px] font-bold text-gray-500 uppercase tracking-wider">
+                    <th className="px-4 py-2.5">Date</th>
+                    <th className="px-4 py-2.5">Organization</th>
+                    <th className="px-4 py-2.5">Reference</th>
+                    <th className="px-4 py-2.5">Method</th>
+                    <th className="px-4 py-2.5">Plan / Days</th>
+                    <th className="px-4 py-2.5">Amount</th>
+                    <th className="px-4 py-2.5">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {payments.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="px-4 py-8 text-center text-gray-500">
+                        No subscription payments recorded yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    payments.map((pay) => (
+                      <tr key={pay.id} className="hover:bg-gray-50/70">
+                        <td className="px-4 py-3 whitespace-nowrap text-gray-700">
+                          {new Date(pay.createdAt).toLocaleString(undefined, {
+                            dateStyle: "medium",
+                            timeStyle: "short",
+                          })}
+                        </td>
+                        <td className="px-4 py-3 font-semibold text-gray-900">
+                          {pay.orgName || pay.orgId}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-gray-800">
+                          <div>{pay.merchantTx}</div>
+                          {pay.providerTid && (
+                            <div className="text-[10px] text-gray-400">TID: {pay.providerTid}</div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 uppercase font-semibold text-gray-700">
+                          {pay.provider.replace("_", " ")}
+                        </td>
+                        <td className="px-4 py-3 text-gray-700">
+                          {pay.planName || pay.planCode} ({pay.durationDays}d)
+                        </td>
+                        <td className="px-4 py-3 font-bold text-gray-900">
+                          {formatBillingMoney(pay.amount, pay.currency)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                              pay.status === "completed"
+                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                : pay.status === "pending"
+                                  ? "bg-amber-50 text-amber-700 border border-amber-200"
+                                  : "bg-red-50 text-red-700 border border-red-200"
+                            }`}
+                          >
+                            {pay.status}
+                          </span>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeTab === "plans" && (
+        <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold text-gray-900">Subscription Plans &amp; Pricing</h2>
+              <p className="text-xs text-gray-500">
+                Configure standard checkout prices shown in the JPesa Mobile Money renewal modal.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleSavePlans}
+              disabled={savingPlans}
+              className="px-4 py-2 rounded-xl bg-[#132333] hover:bg-[#1d344c] disabled:opacity-60 text-white text-xs font-bold"
+            >
+              {savingPlans ? "Saving Plans..." : "Save Plans to Firestore"}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {plans.map((plan, idx) => (
+              <div
+                key={plan.code}
+                className="border border-gray-200 rounded-xl p-4 space-y-3 bg-gray-50/50"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-blue-700">
+                    {plan.code}
+                  </span>
+                  <label className="flex items-center gap-1.5 text-xs font-semibold text-gray-700">
+                    <input
+                      type="checkbox"
+                      checked={plan.isActive}
+                      onChange={(e) => {
+                        const next = [...plans];
+                        next[idx] = { ...plan, isActive: e.target.checked };
+                        setPlans(next);
+                      }}
+                    />
+                    Active
+                  </label>
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold uppercase text-gray-500">Display Name</label>
+                  <input
+                    value={plan.name}
+                    onChange={(e) => {
+                      const next = [...plans];
+                      next[idx] = { ...plan, name: e.target.value };
+                      setPlans(next);
+                    }}
+                    className="w-full mt-1 px-3 py-1.5 border border-gray-200 rounded-lg text-xs bg-white"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="text-[10px] font-bold uppercase text-gray-500">Days</label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={plan.durationDays}
+                      onChange={(e) => {
+                        const next = [...plans];
+                        next[idx] = { ...plan, durationDays: Number(e.target.value) };
+                        setPlans(next);
+                      }}
+                      className="w-full mt-1 px-3 py-1.5 border border-gray-200 rounded-lg text-xs bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold uppercase text-gray-500">Currency</label>
+                    <select
+                      value={plan.currency}
+                      onChange={(e) => {
+                        const next = [...plans];
+                        next[idx] = { ...plan, currency: e.target.value as "UGX" | "USD" };
+                        setPlans(next);
+                      }}
+                      className="w-full mt-1 px-3 py-1.5 border border-gray-200 rounded-lg text-xs bg-white"
+                    >
+                      <option value="UGX">UGX</option>
+                      <option value="USD">USD</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold uppercase text-gray-500">Amount</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={plan.amount}
+                    onChange={(e) => {
+                      const next = [...plans];
+                      next[idx] = { ...plan, amount: Number(e.target.value) };
+                      setPlans(next);
+                    }}
+                    className="w-full mt-1 px-3 py-1.5 border border-gray-200 rounded-lg text-xs font-bold bg-white"
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* ONBOARD NEW ORGANIZATION MODAL */}
       {showCreateModal && (
@@ -858,6 +1293,22 @@ const SuperAdmin: React.FC = () => {
                 </div>
               </div>
 
+              <div>
+                <label className="text-[11px] font-bold text-gray-500 uppercase">
+                  Custom Monthly Fee Override (Optional)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  value={editForm.monthlyFeeOverride}
+                  onChange={(e) =>
+                    setEditForm({ ...editForm, monthlyFeeOverride: e.target.value })
+                  }
+                  placeholder="Leave blank to use standard plan pricing"
+                  className="w-full mt-1 px-3 py-2 border border-gray-200 rounded-lg text-sm"
+                />
+              </div>
+
               <label className="flex items-center gap-2 text-xs font-semibold text-gray-700 pt-1">
                 <input
                   type="checkbox"
@@ -895,6 +1346,113 @@ const SuperAdmin: React.FC = () => {
                   className="px-4 py-2 bg-[#132333] hover:bg-[#1d344c] text-white rounded-lg text-sm font-semibold"
                 >
                   Save Subscription
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* RECORD CASH / OFFLINE RENEWAL MODAL */}
+      {cashOrg && (
+        <div className="fixed inset-0 z-[70] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl border border-gray-200 overflow-hidden">
+            <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50">
+              <h2 className="font-bold text-gray-900 text-base">
+                Record Cash / Offline Renewal
+              </h2>
+              <button
+                type="button"
+                onClick={() => setCashOrg(null)}
+                className="text-gray-400 hover:text-gray-700"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleRecordCashRenewal} className="p-5 space-y-3">
+              <p className="text-xs text-gray-600">
+                Workspace: <b className="text-gray-900">{cashOrg.name}</b>
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[11px] font-bold text-gray-500 uppercase">Method</label>
+                  <select
+                    value={cashForm.provider}
+                    onChange={(e) =>
+                      setCashForm({ ...cashForm, provider: e.target.value as PaymentProvider })
+                    }
+                    className="w-full mt-1 px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white"
+                  >
+                    <option value="cash">Cash</option>
+                    <option value="bank_transfer">Bank Transfer</option>
+                    <option value="manual">Manual Grace</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold text-gray-500 uppercase">Duration (Days)</label>
+                  <input
+                    type="number"
+                    min="1"
+                    required
+                    value={cashForm.durationDays}
+                    onChange={(e) =>
+                      setCashForm({ ...cashForm, durationDays: Number(e.target.value) })
+                    }
+                    className="w-full mt-1 px-3 py-2 border border-gray-200 rounded-lg text-sm"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[11px] font-bold text-gray-500 uppercase">Amount Collected</label>
+                  <input
+                    type="number"
+                    min="0"
+                    required
+                    value={cashForm.amount}
+                    onChange={(e) => setCashForm({ ...cashForm, amount: e.target.value })}
+                    className="w-full mt-1 px-3 py-2 border border-gray-200 rounded-lg text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold text-gray-500 uppercase">Currency</label>
+                  <select
+                    value={cashForm.currency}
+                    onChange={(e) =>
+                      setCashForm({ ...cashForm, currency: e.target.value as "UGX" | "USD" })
+                    }
+                    className="w-full mt-1 px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white"
+                  >
+                    <option value="UGX">UGX</option>
+                    <option value="USD">USD</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-gray-500 uppercase">
+                  Receipt / Reference Note
+                </label>
+                <input
+                  value={cashForm.note}
+                  onChange={(e) => setCashForm({ ...cashForm, note: e.target.value })}
+                  placeholder="e.g. Cash paid at office / Bank slip #123"
+                  className="w-full mt-1 px-3 py-2 border border-gray-200 rounded-lg text-sm"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setCashOrg(null)}
+                  className="px-4 py-2 border border-gray-200 rounded-lg text-sm font-semibold text-gray-600"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingCash}
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white rounded-lg text-sm font-semibold"
+                >
+                  {savingCash ? "Recording..." : "Record & Renew"}
                 </button>
               </div>
             </form>

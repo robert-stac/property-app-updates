@@ -37,9 +37,13 @@ export interface OrganizationRecord {
   logoDataUrl?: string;
   primaryColor?: string;
   currency: "UGX" | "USD";
+  billingCurrency?: "UGX" | "USD" | "CHOICE";
+  monthlyFeeOverride?: number | null;
+  phoneCountryCode?: string;
   subscriptionStatus: SubscriptionStatus;
   subscriptionPlan: SubscriptionPlan;
   subscriptionExpiresAt: string;
+  subscriptionLastRenewedAt?: string;
   gracePeriodDays: number;
   isActive: boolean;
   notes?: string;

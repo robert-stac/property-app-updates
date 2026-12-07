@@ -1,13 +1,16 @@
 import React, { useState } from "react";
-import { Building2, LogOut, RefreshCw, ShieldAlert } from "lucide-react";
+import { Building2, LogOut, RefreshCw, ShieldAlert, Smartphone } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useData } from "../context/DataContext";
 import { getOrgBrandDisplayName } from "../utils/tenant";
+import SubscriptionRenewModal from "./SubscriptionRenewModal";
 
 const SubscriptionLockScreen: React.FC = () => {
   const { activeOrg, subscriptionInfo, refreshOrganization } = useData();
-  const { logout } = useAuth();
+  const { currentUser, logout } = useAuth();
   const [refreshing, setRefreshing] = useState(false);
+  const [renewOpen, setRenewOpen] = useState(false);
+  const canSelfRenew = currentUser?.role === "admin" || currentUser?.role === "super_admin";
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -85,12 +88,32 @@ const SubscriptionLockScreen: React.FC = () => {
         <div className="p-3 bg-blue-50/70 border border-blue-100 rounded-xl text-xs text-blue-900 text-left">
           <p className="font-bold mb-0.5">How to reconnect</p>
           <p className="text-blue-800/80">
-            Contact your platform administrator to renew or reactivate your workspace,
-            then click <b>Check Status &amp; Unlock</b>.
+            {canSelfRenew ? (
+              <>
+                Renew instantly using <b>Mobile Money (JPesa)</b> below, or contact your
+                platform administrator and click <b>Check Status &amp; Unlock</b>.
+              </>
+            ) : (
+              <>
+                Ask your <b>Organization Administrator</b> to sign in and renew your
+                workspace subscription, then click <b>Check Status &amp; Unlock</b>.
+              </>
+            )}
           </p>
         </div>
 
         <div className="space-y-2 pt-1">
+          {canSelfRenew && (
+            <button
+              type="button"
+              onClick={() => setRenewOpen(true)}
+              className="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors shadow-sm"
+            >
+              <Smartphone size={15} />
+              Renew License with Mobile Money (JPesa)
+            </button>
+          )}
+
           <button
             type="button"
             onClick={handleRefresh}
@@ -111,6 +134,8 @@ const SubscriptionLockScreen: React.FC = () => {
           </button>
         </div>
       </div>
+
+      <SubscriptionRenewModal open={renewOpen} onClose={() => setRenewOpen(false)} />
     </div>
   );
 };

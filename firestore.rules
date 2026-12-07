@@ -43,6 +43,25 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Platform billing configuration (e.g., FX rate)
+    match /platform/billingSettings {
+      allow read: if isSignedIn();
+      allow write: if isSuperAdmin();
+    }
+
+    // Subscription pricing plans
+    match /subscriptionPlans/{planCode} {
+      allow read: if isSignedIn();
+      allow write: if isSuperAdmin();
+    }
+
+    // Unified subscription payment ledger (JPesa + Cash/Bank Transfer/Manual)
+    match /subscriptionPayments/{paymentId} {
+      allow read: if isSuperAdmin()
+        || (resource.data.orgId is string && isOrgAdmin(resource.data.orgId));
+      allow create, update, delete: if isSuperAdmin();
+    }
+
     // Personnel directory
     match /users/{userId} {
       allow read: if isSuperAdmin()
