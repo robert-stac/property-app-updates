@@ -13,6 +13,7 @@ import { useAuth } from "../context/AuthContext";
 import { useData } from "../context/DataContext";
 import {
   formatBillingMoney,
+  formatPaymentMethod,
   type SubscriptionPaymentRecord,
 } from "../utils/billing";
 import { getOrgBrandDisplayName } from "../utils/tenant";
@@ -200,8 +201,8 @@ const BillingSubscription: React.FC = () => {
                       <span className="font-semibold">{pay.planName || pay.planCode || "Custom"}</span>
                       <span className="text-gray-400 ml-1">({pay.durationDays}d)</span>
                     </td>
-                    <td className="px-4 py-3 uppercase font-semibold text-gray-700">
-                      {pay.provider.replace("_", " ")}
+                    <td className="px-4 py-3 font-semibold text-gray-700">
+                      {formatPaymentMethod(pay.provider)}
                     </td>
                     <td className="px-4 py-3 font-bold text-gray-900">
                       {formatBillingMoney(pay.amount, pay.currency)}
@@ -290,8 +291,8 @@ const BillingSubscription: React.FC = () => {
               </div>
               <div className="flex justify-between">
                 <span className="text-gray-500">Method</span>
-                <span className="uppercase font-semibold text-gray-900">
-                  {receiptPayment.provider.replace("_", " ")}
+                <span className="font-semibold text-gray-900">
+                  {formatPaymentMethod(receiptPayment.provider)}
                 </span>
               </div>
               <div className="flex justify-between pt-2 border-t border-gray-200 text-sm">

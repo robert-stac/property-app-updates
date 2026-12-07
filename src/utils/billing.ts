@@ -131,6 +131,20 @@ export function formatBillingMoney(amount: number, currency: "UGX" | "USD" = "UG
   return `UGX ${Math.round(safe).toLocaleString()}`;
 }
 
+export function formatPaymentMethod(provider: PaymentProvider): string {
+  switch (provider) {
+    case "jpesa":
+      return "Mobile Money";
+    case "bank_transfer":
+      return "Bank Transfer";
+    case "manual":
+      return "Manual Grace";
+    case "cash":
+    default:
+      return "Cash";
+  }
+}
+
 export function computeStackedExpiryIso(
   existingExpiresAt: string | undefined,
   durationDays: number,
@@ -183,6 +197,11 @@ export async function initiateJpesaPayment(payload: {
   });
   const data = (await res.json().catch(() => ({}))) as InitiateJpesaResult & { error?: string };
   if (!res.ok) {
+    if (res.status === 500 && !data.error) {
+      throw new Error(
+        "Billing API server is not running locally. Run `npx wrangler dev --port 8787` or test on your deployed Cloudflare Worker."
+      );
+    }
     throw new Error(data.error || `Payment initiation failed (${res.status}).`);
   }
   return data;

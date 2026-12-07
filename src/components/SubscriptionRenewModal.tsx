@@ -217,7 +217,7 @@ const SubscriptionRenewModal: React.FC<SubscriptionRenewModalProps> = ({
           <div className="flex items-center gap-2.5">
             <Smartphone size={18} className="text-blue-300" />
             <div>
-              <h2 className="text-sm font-bold">Renew Workspace License (JPesa)</h2>
+              <h2 className="text-sm font-bold">Renew Workspace License</h2>
               <p className="text-[11px] text-blue-200/80">{activeOrg.name}</p>
             </div>
           </div>
@@ -389,7 +389,7 @@ const SubscriptionRenewModal: React.FC<SubscriptionRenewModalProps> = ({
               </div>
               {providerTid && (
                 <div className="flex justify-between">
-                  <span className="text-gray-500">JPesa TID</span>
+                  <span className="text-gray-500">Gateway TID</span>
                   <span className="font-mono font-semibold text-gray-900">{providerTid}</span>
                 </div>
               )}

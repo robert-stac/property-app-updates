@@ -639,7 +639,7 @@ async function applySubscriptionPayment(params: {
   await fsPatchDoc(accessToken, projectId, `subscriptionPayments/${paymentDoc.id}`, {
     status: "completed",
     providerTid: providerTid || (paymentDoc.data.providerTid as string) || null,
-    statusMessage: statusMessage || "Payment confirmed via JPesa Mobile Money.",
+    statusMessage: statusMessage || "Payment confirmed via Mobile Money.",
     appliedAt: nowIso,
     updatedAt: nowIso,
   });
@@ -657,7 +657,7 @@ async function handleInitiate(request: Request, env: Env): Promise<Response> {
     return json({ error: "Server missing FIREBASE_SERVICE_ACCOUNT_JSON secret." }, 503);
   }
   if (!jpesaApiKey) {
-    return json({ error: "JPesa payments are not yet configured (missing JPESA_API_KEY secret)." }, 503);
+    return json({ error: "Mobile Money payments are not yet configured (missing API key secret)." }, 503);
   }
 
   const caller = await verifyFirebaseIdToken(request.headers.get("Authorization"), projectId);
@@ -776,7 +776,7 @@ async function handleInitiate(request: Request, env: Env): Promise<Response> {
   const parsed = parseJpesaPayload(rawResponse);
 
   if (isJpesaErrorMessage(parsed.status, parsed.message)) {
-    const failMsg = parsed.message || "JPesa rejected the Mobile Money prompt.";
+    const failMsg = parsed.message || "Payment gateway rejected the Mobile Money prompt.";
     await fsPatchDoc(accessToken, projectId, `subscriptionPayments/${paymentDoc.id}`, {
       status: "failed",
       providerTid: parsed.tid || null,
@@ -864,7 +864,7 @@ async function handleWebhook(request: Request, env: Env): Promise<Response> {
       projectId,
       paymentDoc,
       providerTid: finalTid,
-      statusMessage: finalMsg || "Payment confirmed via JPesa Mobile Money.",
+      statusMessage: finalMsg || "Payment confirmed via Mobile Money.",
     });
   } else if (terminal === "failed") {
     await fsPatchDoc(accessToken, projectId, `subscriptionPayments/${paymentDoc.id}`, {
@@ -934,7 +934,7 @@ async function handleCheckStatus(request: Request, env: Env): Promise<Response> 
         projectId,
         paymentDoc,
         providerTid: parsed.tid || String(paymentDoc.data.providerTid || ""),
-        statusMessage: parsed.message || "Payment confirmed via JPesa Mobile Money.",
+        statusMessage: parsed.message || "Payment confirmed via Mobile Money.",
       });
       paymentDoc = (await fsGetDoc(accessToken, projectId, `subscriptionPayments/${paymentId}`)) || paymentDoc;
     } else if (terminal === "failed") {

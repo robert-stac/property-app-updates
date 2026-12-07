@@ -43,6 +43,7 @@ import {
   computeStackedExpiryIso,
   DEFAULT_SUBSCRIPTION_PLANS,
   formatBillingMoney,
+  formatPaymentMethod,
   type PaymentProvider,
   type SubscriptionPaymentRecord,
   type SubscriptionPlanRecord,
@@ -798,8 +799,8 @@ const SuperAdmin: React.FC = () => {
                             <div className="text-[10px] text-gray-400">TID: {pay.providerTid}</div>
                           )}
                         </td>
-                        <td className="px-4 py-3 uppercase font-semibold text-gray-700">
-                          {pay.provider.replace("_", " ")}
+                        <td className="px-4 py-3 font-semibold text-gray-700">
+                          {formatPaymentMethod(pay.provider)}
                         </td>
                         <td className="px-4 py-3 text-gray-700">
                           {pay.planName || pay.planCode} ({pay.durationDays}d)
@@ -836,7 +837,7 @@ const SuperAdmin: React.FC = () => {
             <div>
               <h2 className="text-base font-bold text-gray-900">Subscription Plans &amp; Pricing</h2>
               <p className="text-xs text-gray-500">
-                Configure standard checkout prices shown in the JPesa Mobile Money renewal modal.
+                Configure standard checkout prices shown in the Mobile Money renewal modal.
               </p>
             </div>
             <button

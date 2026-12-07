@@ -90,7 +90,7 @@ const SubscriptionLockScreen: React.FC = () => {
           <p className="text-blue-800/80">
             {canSelfRenew ? (
               <>
-                Renew instantly using <b>Mobile Money (JPesa)</b> below, or contact your
+                Renew instantly using <b>Mobile Money</b> below, or contact your
                 platform administrator and click <b>Check Status &amp; Unlock</b>.
               </>
             ) : (
@@ -110,7 +110,7 @@ const SubscriptionLockScreen: React.FC = () => {
               className="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors shadow-sm"
             >
               <Smartphone size={15} />
-              Renew License with Mobile Money (JPesa)
+              Renew License with Mobile Money
             </button>
           )}
 
