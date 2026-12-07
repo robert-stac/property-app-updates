@@ -8,6 +8,8 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Eye,
+  EyeOff,
   Mail,
   PauseCircle,
   PlayCircle,
@@ -44,6 +46,7 @@ const SuperAdmin: React.FC = () => {
   const [isCreating, setIsCreating] = useState(false);
   const [handoverCard, setHandoverCard] = useState<TenantHandoverCard | null>(null);
   const [copiedHandover, setCopiedHandover] = useState(false);
+  const [showTempPassword, setShowTempPassword] = useState(false);
 
   const [newOrgForm, setNewOrgForm] = useState({
     companyName: "",
@@ -584,17 +587,28 @@ const SuperAdmin: React.FC = () => {
                   <label className="text-[11px] font-bold text-gray-500 uppercase">
                     Temporary Password *
                   </label>
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    value={newOrgForm.tempPassword}
-                    onChange={(e) =>
-                      setNewOrgForm({ ...newOrgForm, tempPassword: e.target.value })
-                    }
-                    placeholder="Min 6 characters"
-                    className="w-full mt-1 px-3 py-2 border border-gray-200 rounded-lg text-sm outline-none focus:border-blue-500"
-                  />
+                  <div className="relative mt-1">
+                    <input
+                      type={showTempPassword ? "text" : "password"}
+                      required
+                      minLength={6}
+                      value={newOrgForm.tempPassword}
+                      onChange={(e) =>
+                        setNewOrgForm({ ...newOrgForm, tempPassword: e.target.value })
+                      }
+                      placeholder="Min 6 characters"
+                      className="w-full px-3 py-2 pr-10 border border-gray-200 rounded-lg text-sm outline-none focus:border-blue-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowTempPassword((prev) => !prev)}
+                      aria-label={showTempPassword ? "Hide password" : "Show password"}
+                      title={showTempPassword ? "Hide password" : "Show password"}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors"
+                    >
+                      {showTempPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
                 </div>
                 <div>
                   <label className="text-[11px] font-bold text-gray-500 uppercase">
