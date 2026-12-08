@@ -321,7 +321,96 @@ const Repairs: React.FC = () => {
             {filtered.length} entries found
           </span>
         </div>
-        <div className="overflow-x-auto">
+        <div className="md:hidden divide-y divide-gray-100">
+          {filtered.length === 0 ? (
+            <div className="px-4 py-6 text-center text-gray-400 italic text-sm">
+              <AlertCircle size={28} className="mx-auto mb-1.5 opacity-20" />
+              No records matching your search.
+            </div>
+          ) : (
+            filtered.map((r) => {
+              const property = properties.find((p) => p.id === r.propertyId);
+              const cost = Number(r.cost || 0);
+              return (
+                <div key={r.id} className="p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-gray-900 text-sm">{r.issue}</p>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                        <span className="text-[11px] text-blue-600 font-medium flex items-center gap-1">
+                          <Building2 size={11} />
+                          {property?.name || "Unknown Property"}
+                        </span>
+                        <span className="text-[11px] text-gray-400">• {r.date}</span>
+                      </div>
+                    </div>
+                    <span
+                      className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                        r.status === "Completed"
+                          ? "bg-emerald-100 text-emerald-700"
+                          : r.status === "In Progress"
+                          ? "bg-orange-100 text-orange-700"
+                          : "bg-red-100 text-red-700"
+                      }`}
+                    >
+                      {r.status}
+                    </span>
+                  </div>
+                  {r.description && (
+                    <p className="text-xs text-gray-500 italic line-clamp-2">
+                      &ldquo;{r.description}&rdquo;
+                    </p>
+                  )}
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <div>
+                      <p className="font-bold text-gray-900 text-sm">{formatUgx(cost)}</p>
+                      <p className="text-[10px] text-gray-400 font-bold uppercase">
+                        {formatAltCurrency(cost)}
+                      </p>
+                    </div>
+                    <div className="inline-flex items-center rounded-lg border border-gray-200 bg-white divide-x divide-gray-200 overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const repairCost = Number(r.cost || 0);
+                          setEditingId(r.id);
+                          setFormData({
+                            propertyId: r.propertyId || "",
+                            issue: r.issue || "",
+                            description: r.description || "",
+                            cost: repairCost,
+                            status: r.status || "Pending",
+                            date: r.date || getTodayISOLocal(),
+                          });
+                          setUsdCost(
+                            repairCost > 0
+                              ? (repairCost / exchangeRate).toFixed(2)
+                              : ""
+                          );
+                          window.scrollTo({ top: 0, behavior: "smooth" });
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                      >
+                        <Edit3 size={12} />
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(r.id)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50"
+                      >
+                        <Trash2 size={12} />
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-gray-50 border-b border-gray-100 text-xs font-semibold text-gray-500 uppercase tracking-wider">

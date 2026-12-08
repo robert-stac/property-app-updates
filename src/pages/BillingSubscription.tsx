@@ -170,7 +170,57 @@ const BillingSubscription: React.FC = () => {
             No subscription payments recorded yet for this workspace.
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          <div className="md:hidden divide-y divide-gray-100">
+            {payments.map((pay) => (
+              <div key={pay.id} className="p-4 space-y-2.5 text-xs">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-bold text-gray-900 truncate">
+                      {pay.planName || pay.planCode || "Custom"} ({pay.durationDays}d)
+                    </p>
+                    <p className="text-[11px] text-gray-500">
+                      {new Date(pay.createdAt).toLocaleDateString(undefined, {
+                        dateStyle: "medium",
+                      })}{" "}
+                      • {formatPaymentMethod(pay.provider)}
+                    </p>
+                  </div>
+                  <span
+                    className={`shrink-0 inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                      pay.status === "completed"
+                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                        : pay.status === "pending"
+                          ? "bg-amber-50 text-amber-700 border border-amber-200"
+                          : "bg-red-50 text-red-700 border border-red-200"
+                    }`}
+                  >
+                    {pay.status}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <div>
+                    <p className="font-bold text-gray-900">
+                      {formatBillingMoney(pay.amount, pay.currency)}
+                    </p>
+                    <p className="font-mono text-[10px] text-gray-400">{pay.merchantTx}</p>
+                  </div>
+                  {pay.status === "completed" && (
+                    <button
+                      type="button"
+                      onClick={() => setReceiptPayment(pay)}
+                      className="px-3 py-1.5 rounded-lg border border-gray-200 hover:bg-gray-100 text-gray-700 font-semibold inline-flex items-center gap-1"
+                    >
+                      <Printer size={12} />
+                      Receipt
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-gray-50 text-gray-500 uppercase tracking-wider text-[10px]">
@@ -239,6 +289,7 @@ const BillingSubscription: React.FC = () => {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
 

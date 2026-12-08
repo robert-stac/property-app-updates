@@ -156,7 +156,69 @@ const VacatedTenants: React.FC = () => {
           </span>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="md:hidden divide-y divide-gray-100">
+          {filtered.length === 0 ? (
+            <div className="px-4 py-10 text-center">
+              <div className="flex flex-col items-center opacity-30">
+                <Users size={40} />
+                <p className="mt-2 font-bold text-gray-500 text-sm">
+                  No vacated records found
+                </p>
+              </div>
+            </div>
+          ) : (
+            filtered.map((t) => {
+              const property = properties.find((p) => p.id === t.propertyId);
+              const totalPaid = getVacatedTenantTotalPaid(t);
+              const finalBal = Number(t.balance || 0);
+              return (
+                <div key={t.id} className="p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-bold text-gray-900 text-sm truncate">{t.name}</p>
+                      <p className="text-[11px] text-blue-600 font-semibold flex items-center gap-1">
+                        <Building2 size={11} /> {property?.name || "Unit Not Found"}
+                      </p>
+                    </div>
+                    <span className="shrink-0 px-2 py-0.5 bg-amber-50 text-amber-700 border border-amber-100 rounded-lg text-[10px] font-bold uppercase">
+                      {t.reason || "N/A"}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 bg-gray-50 rounded-xl p-2.5 text-xs">
+                    <div>
+                      <p className="text-[10px] font-bold uppercase text-gray-400">Total Paid</p>
+                      <p className="font-semibold text-gray-900">{formatUgx(totalPaid)}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-bold uppercase text-gray-400">Final Balance</p>
+                      <p
+                        className={`font-bold ${
+                          finalBal > 0 ? "text-red-600" : "text-emerald-600"
+                        }`}
+                      >
+                        {finalBal > 0 ? `-${formatUgx(finalBal)}` : "Settled"}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-gray-100 rounded-full text-[10px] font-bold text-gray-600 uppercase">
+                      <CalendarDays size={10} /> {t.vacatedDate}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleRestore(t.id)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gray-900 text-white rounded-lg hover:bg-blue-600 text-[11px] font-bold uppercase print:hidden"
+                    >
+                      <RotateCcw size={12} /> Restore
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-gray-50 text-xs font-semibold text-gray-500 uppercase tracking-wider border-b border-gray-100">

@@ -555,7 +555,125 @@ const SuperAdmin: React.FC = () => {
       </div>
 
       <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="md:hidden divide-y divide-gray-100">
+          {filteredOrgs.map((org) => {
+            const sub = evaluateOrgSubscription(org);
+            const isSelected = activeOrg.id === org.id;
+            const isFounding = org.id === FOUNDING_ORG_ID;
+            const expiryLabel =
+              org.subscriptionPlan === "lifetime"
+                ? "Never"
+                : new Date(org.subscriptionExpiresAt).toLocaleDateString(undefined, {
+                    dateStyle: "medium",
+                  });
+
+            return (
+              <div key={org.id} className="p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 rounded-lg bg-slate-100 border border-gray-200 flex items-center justify-center overflow-hidden shrink-0">
+                      {org.logoDataUrl ? (
+                        <img
+                          src={org.logoDataUrl}
+                          alt=""
+                          className="w-full h-full object-contain p-1"
+                        />
+                      ) : (
+                        <Building2 size={16} className="text-slate-600" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-bold text-gray-900 text-sm truncate">{org.name}</p>
+                      <p className="text-[11px] text-gray-500 truncate">{org.id}</p>
+                    </div>
+                  </div>
+                  <span
+                    className={`shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
+                      sub.isLocked
+                        ? "bg-red-50 text-red-700 border-red-200"
+                        : sub.inGracePeriod
+                        ? "bg-amber-50 text-amber-700 border-amber-200"
+                        : org.subscriptionStatus === "trial"
+                        ? "bg-blue-50 text-blue-700 border-blue-200"
+                        : "bg-emerald-50 text-emerald-700 border-emerald-200"
+                    }`}
+                  >
+                    {sub.isLocked
+                      ? org.isActive
+                        ? "Expired"
+                        : "Suspended"
+                      : sub.inGracePeriod
+                      ? `Grace (${sub.graceDaysRemaining}d)`
+                      : org.subscriptionStatus}
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between text-xs bg-gray-50 rounded-xl px-3 py-2">
+                  <span className="uppercase font-bold text-gray-700">{org.subscriptionPlan}</span>
+                  <span className="text-gray-500">Expires: <b className="text-gray-900">{expiryLabel}</b></span>
+                </div>
+
+                <div className="flex items-center justify-end gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchWorkspace(org.id)}
+                    disabled={isSelected}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold ${
+                      isSelected
+                        ? "bg-gray-100 text-gray-400 cursor-default"
+                        : "bg-blue-900 hover:bg-blue-800 text-white"
+                    }`}
+                  >
+                    <ArrowRightLeft size={12} />
+                    {isSelected ? "Active" : "Switch"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openManageModal(org)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-gray-200 bg-white text-gray-700 text-xs font-semibold"
+                  >
+                    <Settings2 size={12} />
+                    Manage
+                  </button>
+                  <RowActionsMenu
+                    ariaLabel={`More controls for ${org.name}`}
+                    items={[
+                      {
+                        label: "Record Cash / Offline Renewal",
+                        icon: <Banknote size={14} />,
+                        onClick: () => openCashModal(org),
+                      },
+                      {
+                        label: "Extend +30 Days",
+                        icon: <ShieldCheck size={14} />,
+                        onClick: () => quickExtend(org, "monthly"),
+                      },
+                      {
+                        label: "Extend +1 Year",
+                        icon: <ShieldCheck size={14} />,
+                        onClick: () => quickExtend(org, "annual"),
+                      },
+                      {
+                        label: org.isActive ? "Suspend Access" : "Reactivate Access",
+                        icon: org.isActive ? (
+                          <PauseCircle size={14} />
+                        ) : (
+                          <PlayCircle size={14} />
+                        ),
+                        onClick: () => toggleOrgActive(org),
+                        danger: org.isActive,
+                        dividerBefore: true,
+                        disabled: isFounding,
+                      },
+                    ]}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-gray-50 border-b border-gray-100 text-xs font-bold text-gray-500 uppercase tracking-wider">
@@ -761,7 +879,50 @@ const SuperAdmin: React.FC = () => {
           </div>
 
           <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-            <div className="overflow-x-auto">
+            <div className="md:hidden divide-y divide-gray-100">
+              {payments.length === 0 ? (
+                <p className="px-4 py-8 text-center text-gray-500 text-xs">
+                  No subscription payments recorded yet.
+                </p>
+              ) : (
+                payments.map((pay) => (
+                  <div key={pay.id} className="p-4 space-y-2 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-bold text-gray-900 truncate">
+                          {pay.orgName || pay.orgId}
+                        </p>
+                        <p className="text-[11px] text-gray-500">
+                          {pay.planName || pay.planCode} ({pay.durationDays}d) •{" "}
+                          {formatPaymentMethod(pay.provider)}
+                        </p>
+                      </div>
+                      <span
+                        className={`shrink-0 inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                          pay.status === "completed"
+                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                            : pay.status === "pending"
+                              ? "bg-amber-50 text-amber-700 border border-amber-200"
+                              : "bg-red-50 text-red-700 border border-red-200"
+                        }`}
+                      >
+                        {pay.status}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between pt-1">
+                      <span className="font-mono text-[10px] text-gray-400">
+                        {pay.merchantTx}
+                      </span>
+                      <span className="font-bold text-gray-900">
+                        {formatBillingMoney(pay.amount, pay.currency)}
+                      </span>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-gray-50 border-b border-gray-100 text-[10px] font-bold text-gray-500 uppercase tracking-wider">

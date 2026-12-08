@@ -278,7 +278,7 @@ const UserManagement: React.FC = () => {
             </span>
           </div>
 
-          <div className="overflow-x-auto">
+          <div>
             {loading ? (
               <div className="p-10 flex flex-col items-center gap-3 text-gray-400">
                 <Loader2 className="animate-spin" size={28} />
@@ -287,7 +287,79 @@ const UserManagement: React.FC = () => {
                 </p>
               </div>
             ) : (
-              <table className="w-full">
+              <>
+                <div className="md:hidden divide-y divide-gray-100">
+                  {users.map((u) => (
+                    <div key={u.uid} className="p-4 space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div
+                            className={`p-2 rounded-xl shrink-0 ${
+                              u.role === "admin"
+                                ? "bg-purple-100 text-purple-600"
+                                : "bg-blue-100 text-blue-600"
+                            }`}
+                          >
+                            {u.role === "admin" ? <Shield size={16} /> : <User size={16} />}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-bold text-gray-900 text-sm truncate">
+                                {u.username}
+                              </span>
+                              {u.uid === currentUser?.uid && (
+                                <span className="text-[9px] bg-blue-600 text-white px-1.5 py-0.5 rounded-lg font-bold uppercase">
+                                  You
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-gray-400 flex items-center gap-1 truncate">
+                              <Mail size={10} className="shrink-0" /> {u.email}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => toggleRole(u.uid, u.role)}
+                          className={`shrink-0 text-[10px] font-bold px-2.5 py-1 rounded-lg uppercase border ${
+                            u.role === "admin"
+                              ? "bg-purple-50 text-purple-700 border-purple-100"
+                              : "bg-blue-50 text-blue-700 border-blue-100"
+                          }`}
+                        >
+                          {u.role}
+                        </button>
+                      </div>
+                      <div className="flex justify-end">
+                        <div className="inline-flex items-center rounded-lg border border-gray-200 bg-white divide-x divide-gray-200 overflow-hidden">
+                          <button
+                            type="button"
+                            onClick={() => handleResetPassword(u.email, u.username)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                          >
+                            <Key size={12} />
+                            Reset
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteUser(u.uid, u.username)}
+                            disabled={u.uid === currentUser?.uid}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold ${
+                              u.uid === currentUser?.uid
+                                ? "text-gray-300 cursor-not-allowed bg-gray-50/50"
+                                : "text-red-600 hover:bg-red-50"
+                            }`}
+                          >
+                            <Trash2 size={12} />
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full">
                 <thead className="bg-gray-50 text-gray-400 text-[10px] font-bold uppercase tracking-widest">
                   <tr>
                     <th className="px-4 py-2.5 text-left">User Profile</th>
@@ -370,6 +442,8 @@ const UserManagement: React.FC = () => {
                   ))}
                 </tbody>
               </table>
+                </div>
+              </>
             )}
           </div>
         </div>

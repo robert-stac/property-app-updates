@@ -237,7 +237,57 @@ const Dashboard: React.FC = () => {
                 <Clock className="text-red-600" size={17} /> Overdue Payments
               </h3>
             </div>
-            <div className="overflow-x-auto">
+            <div className="md:hidden divide-y divide-gray-100">
+              {overdueTenants.length === 0 ? (
+                <p className="p-6 text-center text-gray-400 text-sm">
+                  All accounts are settled
+                </p>
+              ) : (
+                overdueTenants.map((t) => (
+                  <div key={t.id} className="p-3.5 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-gray-900 text-sm truncate">
+                          {t.name}
+                        </p>
+                        <p className="text-xs text-gray-500 truncate">
+                          {properties.find((p) => p.id === t.propertyId)?.name || "N/A"}
+                        </p>
+                      </div>
+                      <span
+                        className={`shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                          t.daysLate > 0
+                            ? "bg-red-100 text-red-800"
+                            : "bg-orange-100 text-orange-800"
+                        }`}
+                      >
+                        {t.daysLate > 0 ? `${t.daysLate} days late` : "Balance Owed"}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      <div>
+                        <p className="font-bold text-red-600 text-sm">
+                          {formatUgx(t.effectiveArrears)}
+                        </p>
+                        <p className="text-[10px] text-red-400 font-bold uppercase">
+                          {formatAltCurrency(t.effectiveArrears)}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setReminderTenant(t)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-gray-700 bg-white border border-gray-200 hover:border-blue-600 hover:text-blue-700 rounded-lg transition-colors shadow-2xs"
+                      >
+                        <Send size={12} />
+                        Remind
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="bg-gray-50 text-gray-500 font-medium text-xs uppercase tracking-wider">
                   <tr>

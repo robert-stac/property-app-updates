@@ -650,7 +650,146 @@ const Tenants: React.FC = () => {
       </div>
 
       <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="md:hidden divide-y divide-gray-100">
+          {filteredTenants.length === 0 ? (
+            <p className="p-6 text-center text-gray-400 text-sm">
+              No tenants match your search.
+            </p>
+          ) : (
+            filteredTenants.map((tenant) => {
+              const property = properties.find((p) => p.id === tenant.propertyId);
+              const status = getTenantStatus(tenant);
+              const { effectiveArrears, creditBalance } =
+                calculateTenantLedgerState(tenant);
+              const totalPaid = getTenantTotalPaid(tenant);
+
+              return (
+                <div key={tenant.id} className="p-4 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-gray-900 text-sm truncate">
+                        {tenant.name}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                        <span className="text-xs text-gray-500">
+                          {property?.name || "No Unit"}
+                        </span>
+                        <span className="px-1.5 py-0.5 bg-blue-50 text-blue-600 text-[10px] font-bold rounded uppercase border border-blue-100">
+                          {tenant.rentFrequency || "Monthly"}
+                        </span>
+                      </div>
+                    </div>
+                    <span
+                      className={`shrink-0 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${status.color}`}
+                    >
+                      {status.label}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 bg-gray-50/80 rounded-xl p-2.5 text-xs">
+                    <div>
+                      <p className="text-[10px] font-bold uppercase text-gray-400">Rent</p>
+                      <p className="font-semibold text-gray-900">
+                        {formatUgx(tenant.rentAmount || 0)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-bold uppercase text-gray-400">Total Paid</p>
+                      <p className="font-bold text-emerald-600">
+                        {formatUgx(totalPaid)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-bold uppercase text-gray-400">
+                        Arrears / Credit
+                      </p>
+                      {effectiveArrears > 0 ? (
+                        <p className="font-bold text-red-600">
+                          {formatUgx(effectiveArrears)}
+                        </p>
+                      ) : creditBalance > 0 ? (
+                        <p className="font-bold text-blue-600">
+                          +{formatUgx(creditBalance)}
+                        </p>
+                      ) : (
+                        <p className="font-bold text-gray-400">CLEARED</p>
+                      )}
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-bold uppercase text-gray-400">Paid Until</p>
+                      <p className="font-medium text-gray-700">
+                        {formatDisplayDate(tenant.paidUntil)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-end gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => recordPayment(tenant)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-900 hover:bg-blue-800 text-white text-xs font-semibold"
+                    >
+                      <DollarSign size={13} />
+                      Pay
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewHistoryId(tenant.id)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-gray-700 text-xs font-semibold"
+                    >
+                      <History size={13} className="text-gray-500" />
+                      Ledger
+                    </button>
+                    <RowActionsMenu
+                      ariaLabel={`More actions for ${tenant.name}`}
+                      items={[
+                        {
+                          label: "Send Reminder",
+                          icon: <Send size={14} />,
+                          onClick: () => setReminderTenant(tenant),
+                        },
+                        {
+                          label: "Bill New Charge",
+                          icon: <Receipt size={14} />,
+                          onClick: () => openChargeModal(tenant),
+                        },
+                        {
+                          label: "Print Statement",
+                          icon: <Printer size={14} />,
+                          onClick: () => setPrintDoc({ type: "statement", tenant }),
+                        },
+                        ...(effectiveArrears > 0
+                          ? [
+                              {
+                                label: "Demand Notice",
+                                icon: <Printer size={14} />,
+                                onClick: () =>
+                                  setPrintDoc({ type: "demand", tenant }),
+                              },
+                            ]
+                          : []),
+                        {
+                          label: "Edit Tenant",
+                          icon: <Edit2 size={14} />,
+                          onClick: () => handleEdit(tenant),
+                          dividerBefore: true,
+                        },
+                        {
+                          label: "Vacate Tenant",
+                          icon: <Trash2 size={14} />,
+                          onClick: () => deleteTenant(tenant),
+                          danger: true,
+                        },
+                      ]}
+                    />
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-gray-50/50 border-b border-gray-100">

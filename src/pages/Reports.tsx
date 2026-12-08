@@ -255,7 +255,45 @@ const Reports: React.FC = () => {
               Aging Arrears Table (Dynamic)
             </h3>
           </div>
-          <div className="overflow-x-auto">
+          <div className="md:hidden divide-y divide-gray-100">
+            {filteredOverdue.length > 0 ? (
+              filteredOverdue.map((t) => (
+                <div key={t.id} className="p-3.5 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-bold text-gray-900 text-sm truncate">{t.name}</p>
+                    {selectedProperty === "all" && (
+                      <p className="text-[10px] text-gray-400 font-bold uppercase truncate">
+                        {t.propertyName}
+                      </p>
+                    )}
+                    <span
+                      className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                        t.daysLate > 0
+                          ? "bg-red-600 text-white"
+                          : "bg-orange-100 text-orange-700"
+                      }`}
+                    >
+                      {t.daysLate > 0 ? `${t.daysLate} Days Late` : "Balance Due"}
+                    </span>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="font-bold text-red-600 text-sm">
+                      {formatUgx(t.effectiveArrears)}
+                    </p>
+                    <p className="text-[10px] text-red-400 font-bold">
+                      {formatAltCurrency(t.effectiveArrears)}
+                    </p>
+                  </div>
+                </div>
+              ))
+            ) : (
+              <p className="px-4 py-6 text-center text-gray-400 italic text-sm">
+                No arrears found for this selection.
+              </p>
+            )}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-sm">
               <tbody className="divide-y divide-gray-100">
                 {filteredOverdue.length > 0 ? (

@@ -277,7 +277,70 @@ const Properties: React.FC = () => {
         <div className="px-4 py-3 border-b border-gray-100 bg-gray-50/50">
           <h3 className="font-bold text-gray-800 text-sm">Property Inventory</h3>
         </div>
-        <div className="overflow-x-auto">
+        <div className="md:hidden divide-y divide-gray-100">
+          {filteredProperties.length === 0 ? (
+            <p className="p-6 text-center text-gray-400 text-sm">
+              No properties found matching your search.
+            </p>
+          ) : (
+            filteredProperties.map((p) => (
+              <div key={p.id} className="p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 shrink-0 bg-blue-50 rounded-lg flex items-center justify-center text-blue-600">
+                      <Home size={17} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-semibold text-gray-900 text-sm truncate">
+                        {p.name}
+                      </p>
+                      <p className="text-xs text-gray-500 flex items-center gap-1 truncate">
+                        <MapPin size={12} className="text-gray-400 shrink-0" />
+                        {p.location}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-blue-50 text-blue-700">
+                    <Users size={11} /> {getTenantCount(p.id)}
+                  </span>
+                </div>
+                {p.description && (
+                  <p className="text-xs text-gray-500 line-clamp-2">{p.description}</p>
+                )}
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <div>
+                    <p className="font-bold text-gray-900 text-sm">
+                      {formatUgx(Number(p.price || 0))}
+                    </p>
+                    <p className="text-[10px] text-gray-400 font-bold uppercase">
+                      {formatAltCurrency(Number(p.price || 0))}
+                    </p>
+                  </div>
+                  <div className="inline-flex items-center rounded-lg border border-gray-200 bg-white divide-x divide-gray-200 overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => handleEdit(p)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                    >
+                      <Edit3 size={12} />
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(p.id)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50"
+                    >
+                      <Trash2 size={12} />
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full border-collapse">
             <thead>
               <tr className="bg-gray-50 border-b border-gray-100 text-left">
